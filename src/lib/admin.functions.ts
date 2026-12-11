@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requirePrismaAdmin } from "./auth-middleware.server";
 import { prisma, isDatabaseAvailable } from "./prisma.server";
 import type { LearnerRecord, PracticeExamSubmission } from "./AuthContext";
 
@@ -157,8 +158,9 @@ export interface FetchAdminLearnersResponse {
 /**
  * Server function to fetch all user, role, and progress data from the database via Prisma
  */
-export const getAdminLearnersServerFn = createServerFn({ method: "GET" }).handler(
-  async (): Promise<FetchAdminLearnersResponse> => {
+export const getAdminLearnersServerFn = createServerFn({ method: "GET" })
+  .middleware([requirePrismaAdmin])
+  .handler(async (): Promise<FetchAdminLearnersResponse> => {
     const fetchedAt = new Date().toISOString();
     const dbOk = await isDatabaseAvailable();
 
@@ -222,13 +224,13 @@ export const getAdminLearnersServerFn = createServerFn({ method: "GET" }).handle
         fetchedAt,
       };
     }
-  },
-);
+  });
 
 /**
  * Server function to update a learner's role in Prisma
  */
 export const updateLearnerRoleServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator((input: { userId: string; role: string; action: "add" | "remove" }) => input)
   .handler(async ({ data }) => {
     const dbOk = await isDatabaseAvailable();
@@ -266,6 +268,7 @@ export const updateUserRoleServerFn = updateLearnerRoleServerFn;
  * Server function to update learner's XP and Level in Prisma
  */
 export const updateLearnerXpServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator((input: { userId: string; xp?: number; newXp?: number; newLevel?: number }) => input)
   .handler(async ({ data }) => {
     const dbOk = await isDatabaseAvailable();
@@ -297,6 +300,7 @@ export const grantUserXpServerFn = updateLearnerXpServerFn;
  * Server function to create a new learner record in Prisma
  */
 export const adminCreateLearnerServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator(
     (input: {
       displayName: string;
@@ -381,6 +385,7 @@ export const adminCreateLearnerServerFn = createServerFn({ method: "POST" })
  * Server function to delete a user from the system across tables (Prisma)
  */
 export const deleteUserServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator((input: { userId: string; email?: string }) => input)
   .handler(async ({ data }) => {
     const dbOk = await isDatabaseAvailable();

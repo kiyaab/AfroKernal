@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requirePrismaAdmin } from "./auth-middleware.server";
 import { prisma, isDatabaseAvailable } from "./prisma.server";
 import { hashPassword, verifyPassword, createPrismaSession } from "./auth.server";
 import { verifyStoredOtp } from "./email-otp.server";
@@ -610,57 +611,60 @@ export const signOutServerFn = createServerFn({ method: "POST" })
 /**
  * Server Function: Get All Users for Admin Management (Prisma)
  */
-export const adminGetUsersServerFn = createServerFn({ method: "GET" }).handler(async () => {
-  const dbOk = await isDatabaseAvailable();
-  if (!dbOk) {
-    return { success: false, users: [], source: "offline" };
-  }
+export const adminGetUsersServerFn = createServerFn({ method: "GET" })
+  .middleware([requirePrismaAdmin])
+  .handler(async () => {
+    const dbOk = await isDatabaseAvailable();
+    if (!dbOk) {
+      return { success: false, users: [], source: "offline" };
+    }
 
-  try {
-    const users = await prisma.user.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        profile: true,
-        userRoles: true,
-        userStats: true,
-      },
-    });
+    try {
+      const users = await prisma.user.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          profile: true,
+          userRoles: true,
+          userStats: true,
+        },
+      });
 
-    const formatted = users.map((u) => ({
-      id: u.id,
-      email: u.email,
-      displayName: u.displayName || u.profile?.displayName || u.email.split("@")[0],
-      avatarUrl: u.avatarUrl || u.profile?.avatarUrl || undefined,
-      bio: u.profile?.bio || undefined,
-      headline: u.profile?.headline || undefined,
-      location: u.profile?.location || undefined,
-      preferredDistro: u.profile?.preferredDistro || undefined,
-      xp: u.profile?.xp ?? u.userStats?.xp ?? 0,
-      level: u.profile?.level ?? u.userStats?.level ?? 1,
-      streak: u.profile?.streakDays ?? u.userStats?.streakDays ?? 0,
-      roles: u.userRoles.length > 0 ? u.userRoles.map((r) => r.role) : [u.role],
-      enrolledCourses: ["linux"],
-      completedLessons: [],
-      examSubmissions: [],
-      emailVerified: u.emailVerified,
-      authProvider: u.authProvider as "email" | "google",
-      createdAt: u.createdAt.toISOString(),
-      updatedAt: u.updatedAt.toISOString(),
-      lastActive: u.updatedAt.toISOString(),
-    }));
+      const formatted = users.map((u) => ({
+        id: u.id,
+        email: u.email,
+        displayName: u.displayName || u.profile?.displayName || u.email.split("@")[0],
+        avatarUrl: u.avatarUrl || u.profile?.avatarUrl || undefined,
+        bio: u.profile?.bio || undefined,
+        headline: u.profile?.headline || undefined,
+        location: u.profile?.location || undefined,
+        preferredDistro: u.profile?.preferredDistro || undefined,
+        xp: u.profile?.xp ?? u.userStats?.xp ?? 0,
+        level: u.profile?.level ?? u.userStats?.level ?? 1,
+        streak: u.profile?.streakDays ?? u.userStats?.streakDays ?? 0,
+        roles: u.userRoles.length > 0 ? u.userRoles.map((r) => r.role) : [u.role],
+        enrolledCourses: ["linux"],
+        completedLessons: [],
+        examSubmissions: [],
+        emailVerified: u.emailVerified,
+        authProvider: u.authProvider as "email" | "google",
+        createdAt: u.createdAt.toISOString(),
+        updatedAt: u.updatedAt.toISOString(),
+        lastActive: u.updatedAt.toISOString(),
+      }));
 
-    return { success: true, users: formatted, source: "Prisma (PostgreSQL)" };
-  } catch (err) {
-    console.error("adminGetUsersServerFn error:", err);
-    return { success: false, users: [], source: "error" };
-  }
-});
+      return { success: true, users: formatted, source: "Prisma (PostgreSQL)" };
+    } catch (err) {
+      console.error("adminGetUsersServerFn error:", err);
+      return { success: false, users: [], source: "error" };
+    }
+  });
 
 /**
  * Server Function: Delete User from System (Prisma)
  * Strictly fails closed when PostgreSQL is unavailable.
  */
 export const adminDeleteUserServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator((input: { userId: string }) => input)
   .handler(async ({ data }) => {
     const { userId } = data;

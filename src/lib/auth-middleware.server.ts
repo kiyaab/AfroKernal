@@ -77,3 +77,21 @@ export const requirePrismaAuth = createMiddleware({ type: "function" }).server(a
 
   throw new Error("Unauthorized: Invalid or expired session");
 });
+
+/**
+ * Server-side middleware: requires a valid session AND the admin role.
+ * Roles are re-read from PostgreSQL on every call; never trusted from the client.
+ */
+export const requirePrismaAdmin = createMiddleware({ type: "function" })
+  .middleware([requirePrismaAuth])
+  .server(async ({ next, context }) => {
+    const user = await prisma.user.findUnique({
+      where: { id: context.userId },
+      select: { role: true, userRoles: { select: { role: true } } },
+    });
+    const isAdmin = user?.role === "admin" || !!user?.userRoles.some((r) => r.role === "admin");
+    if (!isAdmin) {
+      throw new Error("Forbidden: admin access required");
+    }
+    return next();
+  });
