@@ -72,6 +72,12 @@ pipeline {
             }
         }
 
+        stage('Security Checks') {
+            steps {
+                sh 'node scripts/check-server-fn-auth.mjs'
+            }
+        }
+
         stage('Build') {
             steps {
                 sh '''

@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requirePrismaAuth } from "./auth-middleware.server";
 import { prisma, isDatabaseAvailable } from "./prisma.server";
 import { chat, embed, type ChatMessage } from "./ai-gateway.server";
 import { getStaticCommandsList, getStaticCommandDoc } from "./commands-docs-data";
@@ -71,6 +72,7 @@ function extractExcerpt(
 }
 
 export const askTutor = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAuth])
   .validator(
     (input: {
       question: string;
@@ -128,6 +130,7 @@ ${data.lessonContext?.lessonTitle ? `Current lesson: ${data.lessonContext.course
   });
 
 export const saveConversation = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAuth])
   .validator((input: { question: string; answer: string }) => input)
   .handler(async ({ data }) => {
     try {

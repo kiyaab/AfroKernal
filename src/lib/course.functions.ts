@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requirePrismaAdmin } from "./auth-middleware.server";
 import { prisma, isDatabaseAvailable } from "./prisma.server";
 import { CATALOG_COURSES } from "./courses-catalog-data";
 
@@ -6,6 +7,7 @@ import { CATALOG_COURSES } from "./courses-catalog-data";
  * Fetch course details and its lessons from Prisma (or fallback to CATALOG_COURSES)
  */
 export const adminGetCourseDetailsServerFn = createServerFn({ method: "GET" })
+  .middleware([requirePrismaAdmin])
   .validator((courseId: string) => courseId)
   .handler(async ({ data: courseId }) => {
     const dbOk = await isDatabaseAvailable();
@@ -94,6 +96,7 @@ export const adminGetCourseDetailsServerFn = createServerFn({ method: "GET" })
  * Update course details
  */
 export const adminUpdateCourseServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator(
     (input: {
       courseId: string;
@@ -150,6 +153,7 @@ export const adminUpdateCourseServerFn = createServerFn({ method: "POST" })
  * Delete a course and associated lessons
  */
 export const adminDeleteCourseServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator((courseId: string) => courseId)
   .handler(async ({ data: courseId }) => {
     const dbOk = await isDatabaseAvailable();
@@ -170,6 +174,7 @@ export const adminDeleteCourseServerFn = createServerFn({ method: "POST" })
  * Add a lesson to a course
  */
 export const adminAddLessonServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator(
     (input: {
       courseId: string;
@@ -227,6 +232,7 @@ export const adminAddLessonServerFn = createServerFn({ method: "POST" })
  * Update lesson details
  */
 export const adminUpdateLessonServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator(
     (input: {
       lessonId: string;
@@ -274,6 +280,7 @@ export const adminUpdateLessonServerFn = createServerFn({ method: "POST" })
  * Delete a lesson
  */
 export const adminDeleteLessonServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator((lessonId: string) => lessonId)
   .handler(async ({ data: lessonId }) => {
     const dbOk = await isDatabaseAvailable();
@@ -292,6 +299,7 @@ export const adminDeleteLessonServerFn = createServerFn({ method: "POST" })
  * Create course with lesson and optional quiz (Admin Manage Courses)
  */
 export const adminCreateCourseWithLessonServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
   .validator(
     (input: {
       course: {
@@ -389,61 +397,63 @@ export const adminCreateCourseWithLessonServerFn = createServerFn({ method: "POS
 /**
  * Seed all catalog courses into Prisma database
  */
-export const adminSeedAllCoursesServerFn = createServerFn({ method: "POST" }).handler(async () => {
-  const dbOk = await isDatabaseAvailable();
-  if (!dbOk) return { success: true, count: CATALOG_COURSES.length };
+export const adminSeedAllCoursesServerFn = createServerFn({ method: "POST" })
+  .middleware([requirePrismaAdmin])
+  .handler(async () => {
+    const dbOk = await isDatabaseAvailable();
+    if (!dbOk) return { success: true, count: CATALOG_COURSES.length };
 
-  let count = 0;
-  for (const catCourse of CATALOG_COURSES) {
-    try {
-      const existing = await prisma.course.findUnique({
-        where: { slug: catCourse.slug },
-      });
+    let count = 0;
+    for (const catCourse of CATALOG_COURSES) {
+      try {
+        const existing = await prisma.course.findUnique({
+          where: { slug: catCourse.slug },
+        });
 
-      let courseId: string;
-      if (!existing) {
-        const created = await prisma.course.create({
-          data: {
-            title: catCourse.title,
-            slug: catCourse.slug,
-            description: catCourse.subtitle || catCourse.description,
-            category: catCourse.category,
-            difficulty: catCourse.difficulty,
-            published: true,
-          },
-        });
-        courseId = created.id;
-      } else {
-        courseId = existing.id;
-        await prisma.course.update({
-          where: { id: courseId },
-          data: {
-            title: catCourse.title,
-            description: catCourse.subtitle || catCourse.description,
-            published: true,
-          },
-        });
-        await prisma.lesson.deleteMany({ where: { courseId } });
+        let courseId: string;
+        if (!existing) {
+          const created = await prisma.course.create({
+            data: {
+              title: catCourse.title,
+              slug: catCourse.slug,
+              description: catCourse.subtitle || catCourse.description,
+              category: catCourse.category,
+              difficulty: catCourse.difficulty,
+              published: true,
+            },
+          });
+          courseId = created.id;
+        } else {
+          courseId = existing.id;
+          await prisma.course.update({
+            where: { id: courseId },
+            data: {
+              title: catCourse.title,
+              description: catCourse.subtitle || catCourse.description,
+              published: true,
+            },
+          });
+          await prisma.lesson.deleteMany({ where: { courseId } });
+        }
+
+        if (catCourse.lessons.length > 0) {
+          await prisma.lesson.createMany({
+            data: catCourse.lessons.map((l, idx) => ({
+              courseId,
+              slug: l.slug,
+              title: l.title,
+              lessonType: l.lesson_type || "notes",
+              contentMarkdown: l.content || "",
+              xpReward: l.xp_reward || 20,
+              sortOrder: l.sort_order || idx + 1,
+              published: true,
+            })),
+          });
+        }
+        count++;
+      } catch {
+        /* continue with remaining courses */
       }
-
-      if (catCourse.lessons.length > 0) {
-        await prisma.lesson.createMany({
-          data: catCourse.lessons.map((l, idx) => ({
-            courseId,
-            slug: l.slug,
-            title: l.title,
-            lessonType: l.lesson_type || "notes",
-            contentMarkdown: l.content || "",
-            xpReward: l.xp_reward || 20,
-            sortOrder: l.sort_order || idx + 1,
-            published: true,
-          })),
-        });
-      }
-      count++;
-    } catch {
-      /* continue with remaining courses */
     }
-  }
-  return { success: true, count };
-});
+    return { success: true, count };
+  });
